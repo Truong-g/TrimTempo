@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MP3 Tool – Cắt khoảng lặng & đổi tốc độ</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --txt:#e8eaf0; --mut:#8b93a5; --acc:#5b8cff; --red:#ff5b6e; --ok:#3ecf8e; }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--txt); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif }
+  main { max-width:860px; margin:0 auto; padding:28px 18px 60px }
+  h1 { font-size:22px; margin:0 0 4px } .sub { color:var(--mut); margin:0 0 22px }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; margin-bottom:16px }
+  .card h2 { font-size:14px; text-transform:uppercase; letter-spacing:.06em; color:var(--mut); margin:0 0 14px }
+  #drop { border:2px dashed var(--line); border-radius:12px; padding:34px 16px; text-align:center; cursor:pointer; color:var(--mut); transition:.15s }
+  #drop.over, #drop:hover { border-color:var(--acc); color:var(--txt) }
+  #drop b { color:var(--txt) }
+  .row { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:10px 0 }
+  .row label { min-width:150px; color:var(--mut) }
+  input[type=range] { flex:1; min-width:180px; accent-color:var(--acc) }
+  input[type=number], select { background:#0f1115; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:6px 8px; width:90px }
+  select { width:auto }
+  .val { min-width:70px; text-align:right; font-variant-numeric:tabular-nums; font-weight:600 }
+  .chips { display:flex; gap:6px; flex-wrap:wrap }
+  button { background:#232834; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:7px 12px; cursor:pointer; font:inherit }
+  button:hover { border-color:var(--acc) } button:disabled { opacity:.45; cursor:not-allowed }
+  button.primary { background:var(--acc); border-color:var(--acc); color:#fff; font-weight:600; padding:10px 18px }
+  canvas { width:100%; height:110px; display:block; background:#0f1115; border-radius:8px }
+  audio { width:100%; margin-top:10px }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; margin-top:12px }
+  .stat { background:#0f1115; border:1px solid var(--line); border-radius:8px; padding:10px 12px }
+  .stat small { color:var(--mut); display:block } .stat span { font-size:18px; font-weight:600 }
+  .legend { color:var(--mut); font-size:13px; margin-top:8px } .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; vertical-align:middle; margin-right:4px }
+  #bar { height:4px; background:var(--line); border-radius:2px; overflow:hidden; margin-top:12px; opacity:0; transition:.2s } #bar div { height:100%; width:0; background:var(--acc) }
+  #msg { color:var(--mut); font-size:13px; min-height:20px; margin-top:6px }
+  .hint { color:var(--mut); font-size:13px; margin:2px 0 0 }
+  [hidden] { display:none !important }
+</style>
+</head>
+<body>
+<main>
+  <h1>🎧 MP3 Tool</h1>
+  <p class="sub">Rút khoảng lặng dài hơn 0.5s về 0.5s · Tăng tốc giữ nguyên cao độ · Xuất MP3 mới. Mọi thứ xử lý ngay trên máy bạn, không upload.</p>
+
+  <div class="card">
+    <div id="drop"><b>Chọn file MP3</b> hoặc kéo thả vào đây<input id="file" type="file" accept="audio/mpeg,.mp3,audio/*" hidden></div>
+    <div id="msg"></div>
+  </div>
+
+  <div id="work" hidden>
+    <div class="card">
+      <h2>1 · Khoảng lặng</h2>
+      <div class="row"><label>Khoảng nghỉ tối đa</label>
+        <input id="minSil" type="number" min="0.1" max="5" step="0.1" value="0.5"> giây
+        <span class="hint">(nghỉ dài hơn thì rút còn đúng bằng này; ngắn hơn thì giữ nguyên)</span></div>
+      <div class="row"><label>Ngưỡng coi là im lặng</label>
+        <input id="thr" type="range" min="-70" max="-15" step="1" value="-40"><span class="val" id="thrV">-40 dB</span></div>
+      <p class="hint">Nếu cắt sót hoặc cắt quá tay, chỉnh ngưỡng dB.</p>
+      <canvas id="wave" width="1600" height="220"></canvas>
+      <div class="legend"><i style="background:#5b8cff"></i>giữ lại &nbsp; <i style="background:#ff5b6e"></i>phần thừa bị cắt</div>
+    </div>
+
+    <div class="card">
+      <h2>2 · Tốc độ (giữ nguyên cao độ)</h2>
+      <div class="row"><label>Tốc độ</label>
+        <input id="speed" type="range" min="0.5" max="2.5" step="0.05" value="1"><span class="val" id="speedV">1.00×</span></div>
+      <div class="chips" id="chips"></div>
+      <p class="hint">Nghe thử bên dưới rồi kéo thanh tốc độ đến khi vừa tai. Giọng giữ nguyên tông, chỉ nói nhanh/chậm hơn.</p>
+    </div>
+
+    <div class="card">
+      <h2>3 · Nghe thử & xuất file</h2>
+      <audio id="player" controls></audio>
+      <div class="stats">
+        <div class="stat"><small>Gốc</small><span id="sOrig">–</span></div>
+        <div class="stat"><small>Sau khi cắt lặng</small><span id="sCut">–</span></div>
+        <div class="stat"><small>Kết quả</small><span id="sOut">–</span></div>
+        <div class="stat"><small>Đã xóa</small><span id="sRem">–</span></div>
+      </div>
+      <div class="row" style="margin-top:16px"><label>Chất lượng MP3</label>
+        <select id="kbps"><option>96</option><option selected>128</option><option>192</option><option>256</option><option>320</option></select> kbps
+        <button id="export" class="primary" style="margin-left:auto">⬇ Xuất MP3</button></div>
+      <div id="bar"><div></div></div>
+    </div>
+  </div>
+</main>
+
+<script src="vendor/lame.min.js"></script>
+<script src="dsp.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const fmt = (s) => { const m = Math.floor(s / 60); return m + ':' + (s % 60).toFixed(1).padStart(4, '0'); };
+let orig = null;        // {channels, sr, name}
+let regions = [], cut = null, result = null, runId = 0, timer = null, wavUrl = null;
+
+// ---- nạp file ----
+const drop = $('drop'), fileIn = $('file');
+drop.onclick = () => fileIn.click();
+fileIn.onchange = () => fileIn.files[0] && load(fileIn.files[0]);
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); e.dataTransfer.files[0] && load(e.dataTransfer.files[0]); };
+
+async function load(file) {
+  $('msg').textContent = 'Đang giải mã ' + file.name + '…';
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const buf = await ac.decodeAudioData(await file.arrayBuffer());
+    ac.close();
+    const channels = [];
+    for (let c = 0; c < Math.min(2, buf.numberOfChannels); c++) channels.push(buf.getChannelData(c).slice());
+    orig = { channels, sr: buf.sampleRate, name: file.name.replace(/\.[^.]+$/, '') };
+    $('work').hidden = false;
+    $('msg').textContent = file.name + ' · ' + fmt(buf.duration) + ' · ' + buf.sampleRate + ' Hz · ' + (channels.length > 1 ? 'stereo' : 'mono');
+    $('sOrig').textContent = fmt(buf.duration);
+    schedule(true);
+  } catch (e) { $('msg').textContent = 'Không đọc được file: ' + e.message; }
+}
+
+// ---- điều khiển ----
+const speedChips = [0.8, 1, 1.15, 1.25, 1.5, 1.75, 2];
+speedChips.forEach((v) => { const b = document.createElement('button'); b.textContent = v + '×'; b.onclick = () => { $('speed').value = v; upd(); schedule(false); }; $('chips').append(b); });
+function upd() {
+  $('thrV').textContent = $('thr').value + ' dB';
+  $('speedV').textContent = (+$('speed').value).toFixed(2) + '×';
+}
+['thr', 'minSil'].forEach((id) => $(id).oninput = () => { upd(); schedule(true); });
+$('speed').oninput = () => { upd(); schedule(false); };
+upd();
+
+function schedule(reSilence) {
+  if (!orig) return;
+  clearTimeout(timer);
+  const wasSilence = schedule.pending || reSilence;
+  schedule.pending = wasSilence;
+  timer = setTimeout(() => { const r = schedule.pending; schedule.pending = false; run(r); }, 350);
+}
+
+function setBusy(p, text) {
+  $('bar').style.opacity = p == null ? 0 : 1;
+  $('bar').firstChild.style.width = ((p || 0) * 100) + '%';
+  if (text) $('msg').dataset.t = text;
+}
+
+async function run(redoSilence) {
+  const id = ++runId;
+  const dur = orig.channels[0].length / orig.sr;
+  if (redoSilence || !cut) {
+    regions = DSP.findSilences(orig.channels, orig.sr, { thresholdDb: +$('thr').value, minSilence: +$('minSil').value });
+    cut = DSP.removeRegions(orig.channels, orig.sr, regions);
+    drawWave();
+  }
+  const cutDur = cut[0].length / orig.sr;
+  const speed = +$('speed').value;
+  $('player').pause();
+  $('export').disabled = true;
+  const out = await DSP.timeStretch(cut, orig.sr, speed, (p) => { if (id === runId) setBusy(p); });
+  if (id !== runId) return; // đã có lần chỉnh mới hơn
+  result = out; setBusy(null);
+  const outDur = out[0].length / orig.sr;
+  $('sCut').textContent = fmt(cutDur);
+  $('sOut').textContent = fmt(outDur);
+  $('sRem').textContent = regions.length + ' đoạn · ' + fmt(dur - cutDur);
+  if (wavUrl) URL.revokeObjectURL(wavUrl);
+  wavUrl = URL.createObjectURL(DSP.encodeWav(out, orig.sr));
+  $('player').src = wavUrl;
+  $('export').disabled = false;
+}
+
+function drawWave() {
+  const cv = $('wave'), g = cv.getContext('2d'), W = cv.width, H = cv.height, d = orig.channels[0], n = d.length;
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = 'rgba(255,91,110,.28)';
+  regions.forEach((r) => g.fillRect(r.start / n * W, 0, Math.max(1, (r.end - r.start) / n * W), H));
+  g.fillStyle = '#5b8cff';
+  const step = n / W;
+  for (let x = 0; x < W; x++) {
+    let mx = 0; const s = Math.floor(x * step), e = Math.min(n, Math.floor((x + 1) * step));
+    for (let i = s; i < e; i += 8) { const a = Math.abs(d[i]); if (a > mx) mx = a; }
+    const h = Math.max(1, mx * H * 0.95);
+    g.fillRect(x, (H - h) / 2, 1, h);
+  }
+}
+
+// ---- xuất ----
+$('export').onclick = async () => {
+  if (!result) return;
+  $('export').disabled = true;
+  try {
+    const blob = await DSP.encodeMp3(result, orig.sr, +$('kbps').value, lamejs, (p) => setBusy(p));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'voice.mp3';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  } finally { setBusy(null); $('export').disabled = false; }
+};
+</script>
+</body>
+</html>
