@@ -77,4 +77,4 @@ HTML, JavaScript thuần, Web Audio API, [lamejs](https://github.com/zhuker/lame
 
 ## Giấy phép
 
-Chưa chọn. Thêm file `LICENSE` (ví dụ MIT) trước khi công khai. Lưu ý `vendor/lame.min.js` thuộc giấy phép LGPL của lamejs.
+[Apache License 2.0](LICENSE). Thư viện `vendor/lame.min.js` (lamejs) thuộc giấy phép LGPL của tác giả gốc.
